@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { MarkdownView } from "@/components/math/markdown";
@@ -82,6 +83,12 @@ export default async function LessonPage({
                 )}
               </div>
               <MarkdownView content={problem.condition} />
+              <Link
+                href={`/problems/${problem.id}`}
+                className="mt-3 inline-block text-sm text-blue-600 underline"
+              >
+                Открыть задачу →
+              </Link>
             </article>
           ))}
         </section>

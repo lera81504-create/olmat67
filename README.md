@@ -27,13 +27,21 @@
   пользователя (`auth.uid()`).
 - Strict CSP и другие security-заголовки задаются в `src/lib/security/headers.ts`
   и применяются middleware на все ответы.
-- Все входные данные валидируются через Zod (подключается на этапе API).
+- Все входные данные валидируются через Zod.
+- Rate limiting ИИ-чата: 15 сообщений в минуту и 60 000 токенов в день на
+  пользователя. Счётчики в таблице `rate_limits` (доступ только service_role),
+  атомарная проверка — SQL-функция `hit_rate_limit`.
+- Серверные API: `POST /api/problems/[id]/hint` (подсказки по одной),
+  `POST /api/problems/[id]/submit` (проверка ответа; полное решение возвращается
+  только при верном ответе), `GET/POST /api/chat` (ИИ-чат на Gemini).
+  Все требуют авторизации; закрытые данные читаются через service_role.
 
 ## Запуск локально
 
 1. Создайте проект на [supabase.com](https://supabase.com).
-2. Примените миграцию: Supabase → SQL Editor → новый запрос → содержимое
-   `supabase/migrations/20240101000000_init.sql` → Run.
+2. Примените миграции по порядку (SQL Editor → New query → вставить → Run):
+   `supabase/migrations/20240101000000_init.sql`, затем
+   `supabase/migrations/20240103000000_chat.sql` (rate limiting для ИИ-чата).
    Затем наполните базу материалами — выполните по порядку (каждый файл:
    SQL Editor → New query → вставить → Run):
    `supabase/seed/01_structure.sql`, `supabase/seed/02_theory.sql`,
@@ -66,5 +74,6 @@ npm run build
 1. ✅ Инициализация проекта, схема БД с RLS, auth (вход/регистрация, личный кабинет)
 2. ✅ Сид-данные из материалов (теория, 25 задач с подсказками) + каталог,
    страницы уроков с Markdown/KaTeX и списком задач (ответы скрыты)
-3. Карточка задачи: подсказки, проверка ответа, ИИ-чат с Rate Limiting (Upstash Redis)
+3. ✅ Карточка задачи `/problems/[id]`: подсказки по одной, проверка ответа,
+   ИИ-чат на Gemini с сократическим промптом и Rate Limiting (Supabase)
 4. Личный кабинет: прогресс, уровни, streak
