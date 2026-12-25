@@ -1,7 +1,8 @@
 -- olmat67: initial schema
--- Apply in Supabase SQL Editor: Project → SQL Editor → New query → paste → Run
+-- Скрипт идемпотентный: можно запускать повторно, даже если таблицы уже созданы.
+-- Supabase → SQL Editor → New query → вставить → Run
 
-create table public.profiles (
+create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text,
   full_name text,
@@ -10,20 +11,20 @@ create table public.profiles (
   created_at timestamptz not null default now()
 );
 
-create table public.categories (
+create table if not exists public.categories (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique,
   title text not null
 );
 
-create table public.topics (
+create table if not exists public.topics (
   id uuid primary key default gen_random_uuid(),
   category_id uuid not null references public.categories (id) on delete cascade,
   slug text not null unique,
   title text not null
 );
 
-create table public.lessons (
+create table if not exists public.lessons (
   id uuid primary key default gen_random_uuid(),
   topic_id uuid not null references public.topics (id) on delete cascade,
   slug text not null unique,
@@ -31,7 +32,7 @@ create table public.lessons (
   theory text not null default ''
 );
 
-create table public.problems (
+create table if not exists public.problems (
   id uuid primary key default gen_random_uuid(),
   lesson_id uuid not null references public.lessons (id) on delete cascade,
   condition text not null,
@@ -40,14 +41,14 @@ create table public.problems (
   source text
 );
 
-create table public.hints (
+create table if not exists public.hints (
   id uuid primary key default gen_random_uuid(),
   problem_id uuid not null references public.problems (id) on delete cascade,
   content text not null,
   position integer not null default 1
 );
 
-create table public.problem_progress (
+create table if not exists public.problem_progress (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
   problem_id uuid not null references public.problems (id) on delete cascade,
@@ -57,7 +58,7 @@ create table public.problem_progress (
   unique (user_id, problem_id)
 );
 
-create table public.chat_messages (
+create table if not exists public.chat_messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
   problem_id uuid references public.problems (id) on delete set null,
@@ -66,22 +67,25 @@ create table public.chat_messages (
   created_at timestamptz not null default now()
 );
 
-create table public.daily_activity (
+create table if not exists public.daily_activity (
   user_id uuid not null references public.profiles (id) on delete cascade,
   date date not null default current_date,
   solved_count integer not null default 0,
   primary key (user_id, date)
 );
 
-create index problems_lesson_idx on public.problems (lesson_id);
-create index hints_problem_idx on public.hints (problem_id, position);
-create index chat_messages_user_idx on public.chat_messages (user_id, created_at);
+create index if not exists problems_lesson_idx on public.problems (lesson_id);
+create index if not exists hints_problem_idx on public.hints (problem_id, position);
+create index if not exists chat_messages_user_idx on public.chat_messages (user_id, created_at);
 
 -- Публичное представление задачи БЕЗ reference_answer.
--- Клиент ходит только в этот view; таблица problems закрыта для anon/authenticated.
-create view public.problems_public as
+-- security_invoker = true: view работает с правами запрашивающего,
+-- а не с правами владельца (закрывает предупреждение Security Definer View).
+create or replace view public.problems_public as
 select id, lesson_id, condition, difficulty, source
 from public.problems;
+
+alter view public.problems_public set (security_invoker = true);
 
 -- Profile автоматически создаётся при регистрации
 create or replace function public.handle_new_user()
@@ -96,6 +100,10 @@ begin
 end;
 $$;
 
+-- Функция нужна только для триггера, обычным ролям исполнять её запрещено
+revoke all on function public.handle_new_user() from public;
+
+drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
@@ -111,37 +119,54 @@ alter table public.problem_progress enable row level security;
 alter table public.chat_messages enable row level security;
 alter table public.daily_activity enable row level security;
 
--- Каталог открыто читается всеми
+-- Политики. (select auth.uid()) — рекомендованный Supabase вариант,
+-- проверка uid выполняется один раз на запрос, а не на каждую строку.
+
+drop policy if exists "public read categories" on public.categories;
 create policy "public read categories" on public.categories
   for select to anon, authenticated using (true);
+
+drop policy if exists "public read topics" on public.topics;
 create policy "public read topics" on public.topics
   for select to anon, authenticated using (true);
+
+drop policy if exists "public read lessons" on public.lessons;
 create policy "public read lessons" on public.lessons
   for select to anon, authenticated using (true);
 
--- Профиль: пользователь видит и меняет только свой
-create policy "profiles read own" on public.profiles
-  for select to authenticated using (auth.uid() = id);
-create policy "profiles update own" on public.profiles
-  for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
+-- Условия задач публичны, но только те колонки, которые перечислены в grant ниже.
+-- reference_answer остаётся недоступным даже при прямом запросе к таблице.
+drop policy if exists "public read problems" on public.problems;
+create policy "public read problems" on public.problems
+  for select to anon, authenticated using (true);
 
--- Прогресс: только свои строки
+drop policy if exists "profiles read own" on public.profiles;
+create policy "profiles read own" on public.profiles
+  for select to authenticated using ((select auth.uid()) = id);
+
+drop policy if exists "profiles update own" on public.profiles;
+create policy "profiles update own" on public.profiles
+  for update to authenticated
+  using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+
+drop policy if exists "progress own" on public.problem_progress;
 create policy "progress own" on public.problem_progress
   for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
--- Чат и активность: только свои данные на чтение;
--- вставку сообщений и активность делает сервер (service_role)
+drop policy if exists "chat read own" on public.chat_messages;
 create policy "chat read own" on public.chat_messages
-  for select to authenticated using (auth.uid() = user_id);
+  for select to authenticated using ((select auth.uid()) = user_id);
+
+drop policy if exists "activity read own" on public.daily_activity;
 create policy "activity read own" on public.daily_activity
-  for select to authenticated using (auth.uid() = user_id);
+  for select to authenticated using ((select auth.uid()) = user_id);
 
--- problems и hints не имеют политик вообще: RLS запрещает им весь доступ.
--- Чтение только через service_role на сервере Next.js.
+-- hints не имеет политик вообще: RLS запрещает доступ, чтение только через
+-- service_role на сервере Next.js.
 
--- Явно отзываем стандартные гранты Supabase, чтобы PostgREST
--- с anon key не мог прочитать закрытые таблицы
+-- Явно отзываем стандартные гранты Supabase (default privileges),
+-- чтобы PostgREST с anon key не мог читать закрытые таблицы
 revoke all on public.problems from anon, authenticated;
 revoke all on public.hints from anon, authenticated;
 revoke all on public.chat_messages from anon, authenticated;
@@ -149,10 +174,25 @@ revoke all on public.problem_progress from anon;
 revoke all on public.profiles from anon;
 revoke all on public.daily_activity from anon;
 
--- Гранты для клиента (все проверки сверху продублированы RLS-политиками)
+-- Гранты для клиента (поверх них действуют RLS-политики выше)
 grant select on public.categories, public.topics, public.lessons to anon, authenticated;
 grant select on public.problems_public to anon, authenticated;
-grant select, update on public.profiles to authenticated;
-grant select, insert, update, delete on public.problem_progress to authenticated;
+
+-- Доступ к таблице problems только к безопасным колонкам;
+-- reference_answer не выдан нигде, кроме service_role
+grant select (id, lesson_id, condition, difficulty, source)
+  on public.problems to anon, authenticated;
+
+-- Профиль: чтение своё; изменять можно только full_name и grade,
+-- роль (student/admin) и email менять запрещено
+grant select on public.profiles to authenticated;
+grant update (full_name, grade) on public.profiles to authenticated;
+
+-- Прогресс: можно отмечать попытки, но solved и solved_at заполняет только сервер
+grant select on public.problem_progress to authenticated;
+grant insert (user_id, problem_id, attempts) on public.problem_progress to authenticated;
+grant update (attempts) on public.problem_progress to authenticated;
+grant delete on public.problem_progress to authenticated;
+
 grant select on public.chat_messages to authenticated;
 grant select on public.daily_activity to authenticated;

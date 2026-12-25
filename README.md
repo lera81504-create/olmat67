@@ -15,10 +15,14 @@
 - Серверные ключи (`SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`) никогда не
   попадают в клиентский бандл — только без префикса `NEXT_PUBLIC_` и только в
   серверном коде. `.env*` игнорируется git.
-- `reference_answer` и `hints` недоступны с клиента: у таблиц `problems` и
-  `hints` включён RLS без политик и отозваны гранты для `anon`/`authenticated`.
-  Клиент видит только view `problems_public` (без поля с ответом). Чтение
-  закрытых данных идёт через service_role в Next.js API Routes.
+- `reference_answer` и `hints` недоступны с клиента: у `hints` включён RLS без
+  политик и отозваны гранты, а у `problems` доступ только к безопасным колонкам
+  (column-level grants) — `reference_answer` не выдан никому, кроме
+  `service_role`. Клиент читает view `problems_public` (без поля с ответом).
+  Чтение закрытых данных идёт через service_role в Next.js API Routes.
+- Ученик не может повысить свои права: в профиле изменяются только `full_name`
+  и `grade` (роль и email заблокированы), в прогрессе — только `attempts`
+  (`solved` заполняет сервер).
 - RLS-политики: профиль, прогресс, чат и активность — только собственные данные
   пользователя (`auth.uid()`).
 - Strict CSP и другие security-заголовки задаются в `src/lib/security/headers.ts`
