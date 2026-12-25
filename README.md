@@ -34,6 +34,10 @@
 1. Создайте проект на [supabase.com](https://supabase.com).
 2. Примените миграцию: Supabase → SQL Editor → новый запрос → содержимое
    `supabase/migrations/20240101000000_init.sql` → Run.
+   Затем наполните базу материалами — выполните по порядку (каждый файл:
+   SQL Editor → New query → вставить → Run):
+   `supabase/seed/01_structure.sql`, `supabase/seed/02_theory.sql`,
+   `supabase/seed/03_problems.sql`. Все сид-скрипты идемпотентны.
 3. Скопируйте `.env.example` в `.env.local` и заполните значения:
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` —
      Supabase → Project Settings → API
@@ -60,6 +64,7 @@ npm run build
 ## Этапы разработки
 
 1. ✅ Инициализация проекта, схема БД с RLS, auth (вход/регистрация, личный кабинет)
-2. Сид-данные из материалов (план тем, теория, 25 задач) + каталог и страницы уроков
+2. ✅ Сид-данные из материалов (теория, 25 задач с подсказками) + каталог,
+   страницы уроков с Markdown/KaTeX и списком задач (ответы скрыты)
 3. Карточка задачи: подсказки, проверка ответа, ИИ-чат с Rate Limiting (Upstash Redis)
 4. Личный кабинет: прогресс, уровни, streak

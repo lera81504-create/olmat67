@@ -9,7 +9,13 @@ export default function Home() {
         ИИ-репетитором: теория с формулами, задачи с подсказками и разбором
         шагов.
       </p>
-      <nav className="flex gap-4">
+      <nav className="flex flex-wrap gap-4">
+        <Link
+          href="/catalog"
+          className="rounded border border-slate-300 px-4 py-2"
+        >
+          Каталог
+        </Link>
         <Link
           href="/login"
           className="rounded bg-slate-900 px-4 py-2 text-white"

@@ -1,3 +1,47 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.markdown h1 {
+  @apply mt-4 mb-2 text-2xl font-bold;
+}
+.markdown h2 {
+  @apply mt-4 mb-2 text-xl font-bold;
+}
+.markdown h3 {
+  @apply mt-3 mb-2 text-lg font-bold;
+}
+.markdown p {
+  @apply my-2 leading-relaxed;
+}
+.markdown ul {
+  @apply my-2 list-disc pl-5;
+}
+.markdown ol {
+  @apply my-2 list-decimal pl-5;
+}
+.markdown a {
+  @apply text-blue-600 underline break-all;
+}
+.markdown strong {
+  @apply font-semibold;
+}
+.markdown blockquote {
+  @apply my-2 border-l-4 border-slate-300 pl-3 text-slate-600;
+}
+.markdown code {
+  @apply rounded bg-slate-100 px-1 text-sm;
+}
+.markdown pre {
+  @apply my-2 overflow-x-auto rounded bg-slate-100 p-3;
+}
+.markdown pre code {
+  @apply bg-transparent p-0;
+}
+.markdown table {
+  @apply my-2 border-collapse;
+}
+.markdown th,
+.markdown td {
+  @apply border border-slate-300 px-2 py-1;
+}
